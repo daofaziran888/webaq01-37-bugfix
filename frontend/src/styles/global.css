@@ -253,3 +253,171 @@ h2 {
 }
 .status-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 .legend-item { background: #eef2f7; border-radius: 999px; padding: 2px 10px; }
+
+/* ===== 关联数据 / 交班场景面板 ===== */
+.cross-panel,
+.delegation-panel,
+.todo-panel {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 0 0 12px;
+}
+.cross-panel {
+  /* 展开内容再高也在面板内部滚动，不把查询按钮/表格整体顶出视口 */
+  max-height: 300px;
+  overflow-y: auto;
+}
+.cross-panel h4,
+.delegation-panel h4,
+.todo-panel h4 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: #344e40;
+}
+.cross-section { margin-bottom: 12px; }
+.cross-section:last-child { margin-bottom: 0; }
+.cross-section h5 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #163e32;
+}
+.cross-note {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  background: #f1f6ee;
+  border-left: 3px solid #708c70;
+  border-radius: 4px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #33503f;
+}
+.cross-empty { margin: 6px 0; font-size: 12.5px; color: var(--muted); }
+.data-table.compact th,
+.data-table.compact td { padding: 6px 9px; font-size: 12.5px; }
+
+/* 当前办理人切换条 */
+.operator-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: #eef4ec;
+  border: 1px solid #cfdbd5;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+}
+.operator-label { font-size: 13px; font-weight: 700; color: #163e32; white-space: nowrap; }
+.operator-select,
+.operator-input,
+.verify-input {
+  font: inherit;
+  border: 1px solid #9eafa4;
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: #fff;
+  min-height: 40px;
+}
+.operator-select { min-width: 220px; max-width: 320px; }
+.operator-input { min-width: 200px; flex: 1 1 200px; max-width: 320px; }
+.actor-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.actor-chip {
+  border: 1px solid #9eafa4;
+  background: #fff;
+  color: #344e40;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  min-height: 30px;
+  cursor: pointer;
+}
+.actor-chip:hover { border-color: #175849; }
+.actor-chip.active { background: #175849; border-color: #175849; color: #fff; font-weight: 700; }
+
+/* 代办委托卡片 */
+.delegation-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: #fbfdfb;
+}
+.delegation-card:last-child { margin-bottom: 0; }
+.delegation-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.delegation-status {
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fff3e0;
+  color: #9a5b00;
+  border: 1px solid #e6c48a;
+  white-space: nowrap;
+}
+.delegation-status.done { background: #e7f4e8; color: #1d6b32; border-color: #b7dcc0; }
+.delegation-status.revoked { background: #fdeceb; color: #b42318; border-color: #f0c1bd; }
+.delegation-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+.delegation-fields dt { color: var(--muted); }
+.delegation-fields dd { margin: 0; color: #1f2937; word-break: break-all; }
+.delegation-fields code {
+  background: #eef2f7;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+.delegation-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.verify-input { min-height: 36px; padding: 5px 10px; min-width: 160px; }
+
+/* 设备待办面板 */
+.todo-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: #175849;
+  color: #fff;
+  font-size: 12px;
+  vertical-align: middle;
+}
+.todo-status {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.todo-status.is-open { background: #fff3e0; color: #9a5b00; border: 1px solid #e6c48a; }
+.todo-status.is-done { background: #e7f4e8; color: #1d6b32; border: 1px solid #b7dcc0; }
+.done-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e7f4e8;
+  color: #1d6b32;
+  border: 1px solid #b7dcc0;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.done-text { color: #1d6b32; font-size: 12.5px; }
+.handover-handle { font-weight: 700; }
+.handover-transfer { color: #9a5b00; }
+.side-effect-note { color: #1d6b32; }
+
+@media (max-width: 720px) {
+  .cross-panel { max-height: 240px; }
+  .operator-select, .operator-input { min-width: 0; width: 100%; max-width: none; }
+  .delegation-fields { grid-template-columns: 1fr; gap: 2px; }
+  .delegation-fields dt { margin-top: 4px; }
+}

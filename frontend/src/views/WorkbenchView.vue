@@ -37,24 +37,45 @@
       </span>
     </p>
 
-    <!-- 跨模块关联面板 -->
-    <div v-if="showCrossPanel && crossModules.length > 0" class="cross-panel" data-testid="cross-panel">
-      <h4>跨模块关联数据</h4>
-      <div v-for="mod in crossModules" :key="mod.moduleKey" class="cross-section">
-        <h5>{{ mod.label }} ({{ mod.rows.length }} 条)</h5>
-        <table v-if="mod.rows.length > 0" class="data-table compact">
-          <thead>
-            <tr>
-              <th v-for="col in mod.columns" :key="col">{{ col }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(r, i) in mod.rows.slice(0, 5)" :key="i">
-              <td v-for="col in mod.columns" :key="col">{{ r[col] ?? '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="cross-empty">暂无关联数据</p>
+    <!-- 当前办理人切换：交班/设备页的权限动作按真实身份裁决 -->
+    <div v-if="meta.key === 'handover' || meta.key === 'device'" class="operator-bar" data-testid="operator-bar">
+      <span class="operator-label">当前办理人</span>
+      <select
+        v-model="currentOperator"
+        class="operator-select"
+        data-testid="operator-select"
+        aria-label="选择当前办理人"
+      >
+        <option value="">默认：该行原接班人</option>
+        <option v-for="opt in operatorOptions" :key="opt.name" :value="opt.name">
+          {{ opt.name }}（{{ opt.role }}）
+        </option>
+      </select>
+      <input
+        v-model="currentOperator"
+        class="operator-input"
+        list="operator-name-options"
+        data-testid="operator-input"
+        placeholder="或直接输入办理人真实姓名"
+        aria-label="直接输入当前办理人姓名"
+      />
+      <datalist id="operator-name-options">
+        <option v-for="opt in operatorOptions" :key="opt.name" :value="opt.name"></option>
+      </datalist>
+      <div class="actor-chips">
+        <button
+          v-for="opt in operatorOptions"
+          :key="`chip-${opt.name}`"
+          type="button"
+          class="actor-chip"
+          :class="{ active: currentOperator === opt.name }"
+          :data-testid="`actor-chip-${opt.name}`"
+          :data-name="opt.name"
+          :title="opt.role"
+          @click="useActor(opt.name)"
+        >
+          {{ opt.name }}
+        </button>
       </div>
     </div>
 
@@ -67,6 +88,129 @@
       <button class="btn ghost" data-testid="reset" type="button" @click="resetFilters">重置条件</button>
     </form>
 
+    <!-- 跨模块关联面板：放在查询表单之后展开，避免撑动查询按钮的垂直位置 -->
+    <div v-if="showCrossPanel && crossModules.length > 0" class="cross-panel" data-testid="cross-panel">
+      <h4>跨模块关联数据</h4>
+      <div
+        v-for="mod in crossModules"
+        :key="mod.moduleKey"
+        class="cross-section"
+        :data-testid="`cross-section-${mod.moduleKey}`"
+      >
+        <h5>{{ mod.label }}<span v-if="mod.columns.length > 0"> ({{ mod.rows.length }} 条)</span></h5>
+        <p v-if="mod.note" class="cross-note" data-testid="cross-note">{{ mod.note }}</p>
+        <table v-if="mod.rows.length > 0" class="data-table compact">
+          <thead>
+            <tr>
+              <th v-for="col in mod.columns" :key="col">{{ col }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in mod.rows.slice(0, 5)" :key="i">
+              <td v-for="col in mod.columns" :key="col">{{ r[col] ?? '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else-if="!mod.note" class="cross-empty">暂无关联数据</p>
+      </div>
+    </div>
+
+    <!-- 临时代办委托面板（交班页） -->
+    <div v-if="meta.key === 'handover' && delegations.length > 0" class="delegation-panel" data-testid="delegation-panel">
+      <h4>临时代办委托（本人可核验）</h4>
+      <div
+        v-for="d in delegations"
+        :key="`${d.sourceKey}-${d.rowId}-${d.code}`"
+        class="delegation-card"
+        :data-testid="`delegation-card-${d.code}`"
+        :data-code="d.code"
+        :data-agent="d.agent"
+        :data-handover-code="d.handoverCode"
+      >
+        <div class="delegation-head">
+          <strong>委托编号：{{ d.code }}</strong>
+          <span class="delegation-status" :class="{ revoked: d.revoked, done: d.transferred || d.verified }">
+            {{ d.rawStatus || (d.revoked ? '已撤销' : d.transferred ? '已移交' : d.verified ? '已核验' : '待核验') }}
+          </span>
+        </div>
+        <dl class="delegation-fields">
+          <dt>关联交班编号</dt><dd data-testid="delegation-handover-code">{{ d.handoverCode || '—' }}</dd>
+          <dt>委托人</dt><dd>{{ d.principal || '—' }}</dd>
+          <dt>合法代办人</dt><dd data-testid="delegation-agent-name">{{ d.agent || '—' }}</dd>
+          <dt>核验凭证</dt><dd><code data-testid="delegation-verify-code-value">{{ d.verifyCode || '无独立核验码（委托登记即可核验）' }}</code></dd>
+          <dt>关联设备</dt><dd>{{ d.deviceCode || '—' }}</dd>
+        </dl>
+        <div class="delegation-actions">
+          <input
+            v-model="verifyInputs[d.code]"
+            class="verify-input"
+            :data-testid="`verify-code-input-${d.code}`"
+            placeholder="输入核验码"
+            :aria-label="`委托 ${d.code} 核验码`"
+          />
+          <button class="btn" type="button" :data-testid="`verify-delegation-${d.code}`" @click="onVerifyDelegation(d)">
+            核验委托
+          </button>
+          <button class="btn primary" type="button" :data-testid="`use-agent-${d.code}`" @click="useActor(d.agent)">
+            以「{{ d.agent || '代办人' }}」为当前办理人
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 设备待办面板（设备页）：交班确认的分派结果落在这里 -->
+    <div v-if="meta.key === 'device'" class="todo-panel" data-testid="device-todo-panel">
+      <h4>
+        设备待办（交班分派）
+        <span class="todo-count" data-testid="device-todo-count">{{ deviceTodos.length }}</span>
+      </h4>
+      <p v-if="!deviceTodos.length" class="cross-empty" data-testid="device-todo-empty">
+        暂无交班分派的设备待办；在「班次交班」页确认交班后，本次按真实归属分派的设备会出现在这里。
+      </p>
+      <table v-else class="data-table compact" data-testid="device-todo-table">
+        <thead>
+          <tr>
+            <th>设备编号</th>
+            <th>台账负责人</th>
+            <th>交班人员</th>
+            <th>接班人员</th>
+            <th>来源交班编号</th>
+            <th>待办状态</th>
+            <th>办理人 / 时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in deviceTodos" :key="String(t.id)" :data-testid="`todo-row-${t.id}`" :data-handover-code="String(t['来源交班编号'] ?? '')">
+            <td>{{ t['设备编号'] ?? '—' }}</td>
+            <td>{{ t['负责人'] ?? '—' }}</td>
+            <td>{{ t['交班人员'] ?? '—' }}</td>
+            <td>{{ t['接班人员'] ?? '—' }}</td>
+            <td>{{ t['来源交班编号'] ?? '—' }}</td>
+            <td>
+              <span class="todo-status" :class="String(t.status) === '已完成' ? 'is-done' : 'is-open'">
+                {{ t.status }}
+              </span>
+            </td>
+            <td>{{ t['办理人'] ? `${t['办理人']} / ${t['办理时间'] || ''}` : '待办理' }}</td>
+            <td class="row-actions">
+              <button
+                v-if="String(t.status) !== '已完成'"
+                class="link"
+                type="button"
+                :data-testid="`todo-complete-${t.id}`"
+                :disabled="actionLock === t.id"
+                @click="completeTodo(t)"
+              >
+                办理完成
+              </button>
+              <span v-else class="done-text">已闭环</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
     <div class="table-scroll"><table class="data-table">
       <thead>
         <tr>
@@ -76,9 +220,25 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
+        <tr
+          v-for="row in rows"
+          :key="String(row.id)"
+          :data-testid="`row-${row.id}`"
+          :data-status="String(row.status)"
+          :data-handover-code="meta.key === 'handover' ? String(row['登记编号'] ?? '') : String(row['分派交班编号'] ?? '')"
+          :data-maintenance-status="String(row['维护办理状态'] ?? row['分派状态'] ?? '')"
+        >
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
-          <td>{{ row.status }}</td>
+          <td>
+            {{ row.status }}
+            <span
+              v-if="meta.key === 'handover' && row['维护办理状态'] === '已完成'"
+              class="done-tag"
+              data-testid="handover-completed-badge"
+            >
+              维护已完成（{{ row['办理人'] }}）
+            </span>
+          </td>
           <td class="row-actions">
             <button
               v-for="action in meta.actions"
@@ -90,6 +250,27 @@
             >
               {{ action }}
             </button>
+            <template v-if="meta.key === 'handover'">
+              <button
+                class="link handover-handle"
+                type="button"
+                :data-testid="`action-${row.id}-办理维护`"
+                :disabled="actionLock === row.id"
+                @click="handleCompleteRow(row)"
+              >
+                {{ row['维护办理状态'] === '已完成' ? '维护已办理（可查回）' : '办理维护' }}
+              </button>
+              <button
+                v-if="hasTransferableProxy(row)"
+                class="link handover-transfer"
+                type="button"
+                :data-testid="`action-${row.id}-移交代办`"
+                :disabled="actionLock === row.id"
+                @click="handleTransferRow(row)"
+              >
+                移交代办人
+              </button>
+            </template>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -118,8 +299,8 @@
 
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
-      <span v-if="sideEffectNote" class="side-effect-note">{{ sideEffectNote }}</span>
-      <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
+      <span v-if="sideEffectNote" class="side-effect-note" data-testid="action-note">{{ sideEffectNote }}</span>
+      <span v-if="errorMessage" class="error-text" data-testid="action-error">{{ errorMessage }}</span>
     </footer>
   </section>
 </template>
@@ -149,7 +330,23 @@ import { buildSampleTrace, suggestCalibrationForSample } from '@/domain/transfer
 import { createHandoverTodoForOverdueDevice } from '@/domain/device'
 import { createHandoverOnAlertConfirm } from '@/domain/alert'
 import { createAuditOnMonthlyConfirm } from '@/domain/monthly'
-import { handoverSummaryForPerson, generateHandoverPatrolReminder } from '@/domain/handover'
+import { handoverSummaryForPerson, generateHandoverPatrolReminder, getScopeDevicesForHandover } from '@/domain/handover'
+import {
+  collectDelegations,
+  getOperatorOptions,
+  getCurrentOperator,
+  setCurrentOperator,
+  getDeviceTodos,
+  verifyDelegation,
+  transferResponsibility,
+  completeHandoverMaintenance,
+  dispatchHandoverToDeviceTodos,
+  getDelegationsForHandover,
+  getTransferState,
+  type DelegationInfo,
+  type DeviceTodo,
+  type OperatorOption,
+} from '@/domain/handover-ops'
 import { rejectAuditAndRevert } from '@/domain/audit'
 import { planktonEcologicalIndicator } from '@/domain/plankton'
 import { sedimentFlowJointTrend } from '@/domain/sediment'
@@ -167,12 +364,129 @@ const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
 const showCrossPanel = ref(false)
 
+// 交班场景：当前办理人身份、代办委托、设备待办与行级提交锁
+const currentOperator = ref<string>(getCurrentOperator())
+const operatorOptions = ref<OperatorOption[]>([])
+const delegations = ref<DelegationInfo[]>([])
+const deviceTodos = ref<DeviceTodo[]>([])
+const verifyInputs = ref<Record<string, string>>({})
+const actionLock = ref<number | string>('')
+
+watch(currentOperator, (name) => {
+  setCurrentOperator(name)
+})
+
+function refreshScenarioExtras() {
+  operatorOptions.value = getOperatorOptions()
+  delegations.value = collectDelegations()
+  deviceTodos.value = getDeviceTodos()
+}
+
+function useActor(name: string) {
+  currentOperator.value = name || ''
+}
+
+function hasTransferableProxy(row: EntryRow): boolean {
+  if (meta.key !== 'handover') return false
+  const list = getDelegationsForHandover(row)
+  const state = getTransferState(row, list)
+  return !state.transferred && list.some((d) => !d.revoked && Boolean(d.agent))
+}
+
+function transferStateForRow(row: EntryRow) {
+  return getTransferState(row, getDelegationsForHandover(row))
+}
+
+async function onVerifyDelegation(d: DelegationInfo) {
+  errorMessage.value = ''
+  sideEffectNote.value = ''
+  const result = verifyDelegation(d.code, verifyInputs.value[d.code] ?? '')
+  if (!result.ok) {
+    errorMessage.value = result.message
+  } else {
+    sideEffectNote.value = result.message
+    verifyInputs.value[d.code] = ''
+  }
+  refreshScenarioExtras()
+}
+
+async function handleCompleteRow(row: EntryRow) {
+  if (actionLock.value !== '') return
+  actionLock.value = Number(row.id) || String(row.id)
+  errorMessage.value = ''
+  sideEffectNote.value = ''
+  try {
+    const result = completeHandoverMaintenance({
+      selector: String(row['登记编号'] ?? row.id),
+      actor: currentOperator.value.trim() || undefined,
+    })
+    // 先刷新列表/面板（reload 会清空错误条），再呈现办理结果，
+    // 保证幂等拒绝等业务回执不会被刷新抹掉。
+    await reload()
+    refreshScenarioExtras()
+    if (showCrossPanel.value) buildCrossPanelData()
+    if (!result.ok) errorMessage.value = result.message
+    else sideEffectNote.value = result.message
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '办理失败'
+  } finally {
+    actionLock.value = ''
+  }
+}
+
+async function handleTransferRow(row: EntryRow) {
+  if (actionLock.value !== '') return
+  actionLock.value = Number(row.id) || String(row.id)
+  errorMessage.value = ''
+  sideEffectNote.value = ''
+  try {
+    const result = transferResponsibility({
+      selector: String(row['登记编号'] ?? row.id),
+      actor: currentOperator.value.trim() || undefined,
+    })
+    await reload()
+    refreshScenarioExtras()
+    if (showCrossPanel.value) buildCrossPanelData()
+    if (!result.ok) {
+      errorMessage.value = result.message
+    } else {
+      sideEffectNote.value = result.message
+      currentOperator.value = String((result as { agent?: string }).agent ?? currentOperator.value)
+    }
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '移交失败'
+  } finally {
+    actionLock.value = ''
+  }
+}
+
+async function completeTodo(todo: DeviceTodo) {
+  if (actionLock.value !== '') return
+  actionLock.value = Number(todo.id) || String(todo.id)
+  errorMessage.value = ''
+  sideEffectNote.value = ''
+  try {
+    const result = completeHandoverMaintenance({
+      selector: String(todo['来源交班编号'] ?? todo.id),
+      actor: currentOperator.value.trim() || String(todo['接班人员'] ?? '').trim() || undefined,
+    })
+    await reload()
+    refreshScenarioExtras()
+    if (!result.ok) errorMessage.value = result.message
+    else sideEffectNote.value = result.message
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '办理失败'
+  } finally {
+    actionLock.value = ''
+  }
+}
+
 // 跨模块关联
 const hasCrossModules = computed(() => {
   return ['station', 'patrol', 'flow', 'transfer', 'handover'].includes(props.moduleKey)
 })
 
-const crossModules = ref<Array<{ moduleKey: string; label: string; columns: string[]; rows: EntryRow[] }>>([])
+const crossModules = ref<Array<{ moduleKey: string; label: string; columns: string[]; rows: EntryRow[]; note?: string }>>([])
 
 function buildCrossPanelData() {
   crossModules.value = []
@@ -271,18 +585,23 @@ function buildCrossPanelData() {
       ]
     }
   } else if (props.moduleKey === 'handover') {
-    const handover = rows.value[rows.value.length - 1]
-    if (handover) {
+    // 每份交班都按「交班人员真实姓名」精确归属展开设备，
+    // 避免列表里存在多条交班时只取最后一条而漏看本次目标交班。
+    const handovers = rows.value.length > 0 ? rows.value : allRows()['handover'] ?? []
+    for (const handover of handovers) {
       const person = String(handover['交班人员'] || '')
+      const successor = String(handover['接班人员'] || '')
+      const code = String(handover['登记编号'] || handover.id)
+      const scope = getScopeDevicesForHandover(handover)
+      const reminder = generateHandoverPatrolReminder(handover)
       const summary = handoverSummaryForPerson(person)
-      crossModules.value = [
-        {
-          moduleKey: 'summary',
-          label: `交班汇总：待处理 ${summary.totalPendingItems} 项`,
-          columns: [],
-          rows: [],
-        },
-      ]
+      crossModules.value.push({
+        moduleKey: `handover-${String(handover.id)}`,
+        label: `交班 ${code}｜${person} → ${successor}：本次归属待巡检设备`,
+        columns: ['设备编号', '负责人', '下次维护', 'status'],
+        rows: scope,
+        note: `${reminder.message}；精确归属设备 ${scope.length} 台，汇总待处理 ${summary.totalPendingItems} 项（其中设备 ${summary.unmatchedDevices} 台）。同名近似人员名下设备不计入。`,
+      })
     }
   }
 }
@@ -349,6 +668,7 @@ async function runActionWithSideEffect(action: string, row: EntryRow) {
     if (note) sideEffectNote.value = note
 
     await reload()
+    refreshScenarioExtras()
     if (showCrossPanel.value) buildCrossPanelData()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
@@ -422,10 +742,12 @@ function applyCrossModuleSideEffect(action: string, row: EntryRow): string {
     if (revertCount > 0) notes.push(`审核不通过，已撤回 ${revertCount} 条关联记录`)
   }
 
-  // 班次交班确认 → 生成巡检提醒
+  // 班次交班确认 → 生成巡检提醒，并把本次归属设备分派落到设备待办
   if (props.moduleKey === 'handover' && action === '确认交班') {
     const { message } = generateHandoverPatrolReminder(row)
+    const dispatch = dispatchHandoverToDeviceTodos(row)
     notes.push(message)
+    notes.push(dispatch.message)
   }
 
   return notes.join('；')
@@ -440,6 +762,7 @@ async function reload() {
     if (current !== requestNumber) return
     rows.value = payload.items
     total.value = payload.total
+    refreshScenarioExtras()
     if (showCrossPanel.value) buildCrossPanelData()
   } catch (error) {
     if (current === requestNumber) errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
@@ -450,5 +773,8 @@ watch(showCrossPanel, (val) => {
   if (val) buildCrossPanelData()
 })
 
-onMounted(reload)
+onMounted(() => {
+  refreshScenarioExtras()
+  void reload()
+})
 </script>

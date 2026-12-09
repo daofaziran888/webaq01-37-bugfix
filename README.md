@@ -70,3 +70,30 @@ npm run build
 - 状态流转由 `local-service.ts` 统一落盘，模块级字段校验和动作规则在
   `frontend/src/domain/<模块>.ts`，共享页面不写业务判断。
 - 想回到初始数据：清掉浏览器里 `enviro-monitor-desk:entries` 这一项，或调用 `resetModule(模块)`。
+
+## 班次交班的设备归属与代办办理
+
+- 设备归属按负责人姓名**精确令牌匹配**（`src/domain/ownership.ts`）：
+  「林静」不会命中「林静茹」，多人归属（顿号/逗号/斜杠分隔）与括号备注同样支持。
+  `getDevicesForHandover(交班人员)` 因此只返回本次交班真实归属的待巡检设备。
+- 在「班次交班」页执行既有「确认交班」后，`src/domain/handover-ops.ts` 会把本次归属设备
+  幂等分派为设备待办（存储键 `deviceTodo`），并在设备台账行写入 `分派交班编号`/附注标记；
+  「监测设备」页的「设备待办（交班分派）」面板（`data-testid="device-todo-panel"`）
+  与交班页「展开关联数据」面板（`data-testid="cross-panel"`）都能核对同一批真实设备与姓名。
+- 临时代办委托可播种在 `handoverDelegation`/`delegation` 等键，或直接写在交班行的
+  `代办人/委托编号/核验码` 等字段上；交班页有委托面板（`data-testid="delegation-panel"`）
+  支持核验码核验、切换当前办理人（`data-testid="operator-select"` / `operator-input` /
+  `actor-chip-<姓名>`）。
+- 办理原交班编号（任意既有 `登记编号`，兼容 `HAND-xxxx`）走
+  `completeHandoverMaintenance({ selector, actor, verifyCode })`：
+  未移交时原接班人（及交班原值班人）与已核验合法代办人均可办理；执行
+  `transferResponsibility(...)` 明确移交后，原人员再办理会得到 `READ_ONLY_AFTER_TRANSFER`
+  拒绝（只读查回），只有合法代办人可完成。
+- 同一交班编号的办理有已完成凭证 + 办理锁双重 CAS，并发/重复提交只有一次真正办理成功，
+  其余返回 `ALREADY_COMPLETED`。
+- 浏览器控制台暴露了自动化验收钩子 `window.__HANDOVER_DESK__`
+  （`src/api/automation.ts`），提供 `summary/scopeDevices/dispatch/verifyDelegation/
+  transfer/complete/deviceTodos/completions/operatorOptions` 等只读与办理方法。
+- 布局约定：关联数据面板位于查询表单之后展开，1280×720 下展开关联数据前后
+  `[data-testid="query"]` 的垂直位移为 0（验收阈值 28px）。
+
